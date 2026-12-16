@@ -32,6 +32,7 @@ jobs:
           cp integration/integration/Fsr12Renderer.hpp ./src/render/Fsr12Renderer.hpp
           cp integration/integration/Fsr12Renderer.cpp ./src/render/Fsr12Renderer.cpp
           python3 ./apply_sgsr1_patch.py
+          python3 integration/integration/apply_gpu_accel.py
           python3 - <<'PY'
           import json, re
           from pathlib import Path
@@ -40,6 +41,7 @@ jobs:
           assert isinstance(version, str), 'mod.json version must be a string'
           assert re.fullmatch(r'v\d+\.\d+\.\d+(?:-(?:alpha|beta|prerelease|pr)(?:\.\d+)?)?', version), f'Invalid Geode version: {version!r}'
           assert mod.get('id') == 'tiromixo2013.bettervisuals-gsr'
+          assert 'gpu-acceleration' in mod['settings']
           print(f"Validated Geode metadata: {mod['id']} {version}")
           PY
           test -s src/shaders/Sgsr1Shader.cpp
