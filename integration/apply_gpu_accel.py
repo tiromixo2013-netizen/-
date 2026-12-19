@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """Add the 'gpu-acceleration' option to the patched BetterVisuals checkout.
 
-What it does (no visual change):
-  After the scene has been captured into the post-process framebuffer, its
-  depth/stencil attachment is never read again. On tile-based GPUs (Adreno,
-  Mali, PowerVR) telling the driver to discard it avoids writing those tiles
-  back to system memory every frame, which saves memory bandwidth in heavy
-  levels. The entry point is resolved at runtime with dlsym
-  (glInvalidateFramebuffer on ES 3.0+, glDiscardFramebufferEXT on ES 2.0), so
-  if the driver has neither, the option silently does nothing.
+The option bundles two GPU-side savings, neither of which changes the picture
+in any visible way and neither of which adds a shader:
+
+  1. Depth/stencil discard (tile-based GPUs).
+     After the scene is captured into the post-process framebuffer its
+     depth/stencil attachment is never read again, so the driver is told to
+     drop it instead of writing it back to memory every frame. The entry
+     point (glInvalidateFramebuffer / glDiscardFramebufferEXT) is resolved at
+     runtime with dlsym; if neither exists the step is skipped.
+
+  2. ASTC 4x4 texture compression (OpenGL ES 3.2 / KHR_texture_compression_astc_ldr).
+     Large RGBA8888 textures are re-encoded to ASTC right after upload
+     (src/GpuTextureCompression.cpp, encoder: Arm astcenc), with an on-disk
+     cache so each texture is only encoded once.
 
 Run from the root of the patched upstream checkout, after apply_patch.py.
 """
 from pathlib import Path
 import json
+import shutil
 
 
 def patch(path, old, new):
@@ -93,6 +100,34 @@ patch(
     "            }\n",
 )
 
+# --- ASTC texture compression: source file + astcenc dependency ------------
+shutil.copyfile(
+    Path(__file__).with_name("GpuTextureCompression.cpp"),
+    "src/GpuTextureCompression.cpp",
+)
+
+CMAKE_BLOCK = r'''setup_geode_mod(${PROJECT_NAME})
+
+if (ANDROID)
+    # Arm astcenc: CPU encoder used to build ASTC textures (gpu-acceleration option).
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    CPMAddPackage(
+        NAME astcenc
+        GITHUB_REPOSITORY ARM-software/astc-encoder
+        GIT_TAG 4.8.0
+        OPTIONS
+            "ASTCENC_CLI OFF"
+            "ASTCENC_ISA_NEON ON"
+            "ASTCENC_SHAREDLIB OFF"
+            "ASTCENC_DECOMPRESSOR OFF"
+            "ASTCENC_UNITTEST OFF"
+    )
+    target_include_directories(${PROJECT_NAME} PRIVATE ${astcenc_SOURCE_DIR}/Source)
+    target_link_libraries(${PROJECT_NAME} astcenc-neon-static)
+endif()
+'''
+patch("CMakeLists.txt", "setup_geode_mod(${PROJECT_NAME})\n", CMAKE_BLOCK)
+
 # --- mod.json: the user-facing option --------------------------------------
 mod_path = Path("mod.json")
 mod = json.loads(mod_path.read_text())
@@ -100,12 +135,14 @@ mod["settings"]["gpu-acceleration"] = {
     "type": "bool",
     "name": "GPU Acceleration",
     "description": (
-        "Releases the scene depth/stencil buffer right after capture so tile-based "
-        "GPUs (Adreno, Mali) skip writing it back to memory every frame. "
-        "Saves bandwidth in object-heavy levels with no visual change. "
-        "Does nothing if the driver does not support it."
+        "Compresses large textures to ASTC 4x4 (OpenGL ES 3.2) so the GPU uses 4x less "
+        "texture memory and bandwidth, and releases the scene depth/stencil buffer after "
+        "capture on tile-based GPUs (Adreno, Mali). The first launch is slower while "
+        "textures are encoded; results are cached. Restart the game after changing. "
+        "Falls back automatically if the driver lacks ASTC."
     ),
     "default": True,
+    "requires-restart": True,
 }
 mod_path.write_text(json.dumps(mod, indent=2) + "\n")
 print("gpu-acceleration option applied.")
