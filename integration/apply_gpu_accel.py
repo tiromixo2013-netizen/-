@@ -122,6 +122,10 @@ if (ANDROID)
             "ASTCENC_DECOMPRESSOR OFF"
             "ASTCENC_UNITTEST OFF"
     )
+    # astcenc builds with -Werror, and newer Clang (NDK 29) rejects its
+    # -ffp-model/-ffp-contract combination. Warnings must not fail this
+    # third-party target.
+    target_compile_options(astcenc-neon-static PRIVATE -Wno-error -Wno-overriding-option)
     target_include_directories(${PROJECT_NAME} PRIVATE ${astcenc_SOURCE_DIR}/Source)
     target_link_libraries(${PROJECT_NAME} astcenc-neon-static)
 endif()
