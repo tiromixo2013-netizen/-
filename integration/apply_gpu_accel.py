@@ -146,6 +146,23 @@ elif isinstance(gd, dict):
     for platform in gd:
         gd[platform] = TARGET_GD
 
+# Upstream also asks for a Node IDs release built for the newer GD version
+# (>=v1.24.0-beta.1), which does not exist for GD 2.2081 (latest is v1.23.x).
+# Without this the mod is refused at startup with "unresolved dependencies".
+NODE_IDS = "geode.node-ids"
+NODE_IDS_MIN = ">=v1.23.0"
+deps = mod.get("dependencies")
+if isinstance(deps, dict) and NODE_IDS in deps:
+    entry = deps[NODE_IDS]
+    if isinstance(entry, dict):
+        entry["version"] = NODE_IDS_MIN
+    else:
+        deps[NODE_IDS] = NODE_IDS_MIN
+elif isinstance(deps, list):
+    for entry in deps:
+        if isinstance(entry, dict) and entry.get("id") == NODE_IDS:
+            entry["version"] = NODE_IDS_MIN
+
 mod["settings"]["gpu-acceleration"] = {
     "type": "bool",
     "name": "GPU Acceleration",
@@ -160,4 +177,4 @@ mod["settings"]["gpu-acceleration"] = {
     "requires-restart": True,
 }
 mod_path.write_text(json.dumps(mod, indent=2) + "\n")
-print("gpu-acceleration option applied (gd pinned to " + TARGET_GD + ").")
+print("gpu-acceleration option applied (gd pinned to " + TARGET_GD + ", node-ids >= v1.23.0).")
