@@ -131,6 +131,17 @@ patch("CMakeLists.txt", "setup_geode_mod(${PROJECT_NAME})\n", CMAKE_BLOCK)
 # --- mod.json: the user-facing option --------------------------------------
 mod_path = Path("mod.json")
 mod = json.loads(mod_path.read_text())
+
+# Upstream master may move to a newer Geometry Dash version than the Geode SDK
+# this build uses (5.11.2 = GD 2.2081). Pin the GD version so CMake accepts it.
+TARGET_GD = "2.2081"
+gd = mod.get("gd")
+if isinstance(gd, str):
+    mod["gd"] = TARGET_GD
+elif isinstance(gd, dict):
+    for platform in gd:
+        gd[platform] = TARGET_GD
+
 mod["settings"]["gpu-acceleration"] = {
     "type": "bool",
     "name": "GPU Acceleration",
@@ -145,4 +156,4 @@ mod["settings"]["gpu-acceleration"] = {
     "requires-restart": True,
 }
 mod_path.write_text(json.dumps(mod, indent=2) + "\n")
-print("gpu-acceleration option applied.")
+print("gpu-acceleration option applied (gd pinned to " + TARGET_GD + ").")
